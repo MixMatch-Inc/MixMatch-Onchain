@@ -1,45 +1,22 @@
-import type { Metadata } from "next";
-import localFont from "next/font/local";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
-import { I18nProvider } from "../lib/i18n";
-import { themeInitScript, tokensCss } from "@mixmatch/tokens";
-import { ThemeProvider } from "../lib/theme";
+import { ToastProvider } from "@/components/Toast";
 
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-});
-const geistMono = localFont({
-  src: "./fonts/GeistMonoVF.woff",
-  variable: "--font-geist-mono",
-});
+export const dynamic = "force-dynamic"; // pages read live API data
+
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", display: "swap" });
+const body = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "MixMatch", template: "%s | MixMatch" },
-  description: "Meet people through shared taste and pay them instantly over Stellar.",
-  openGraph: {
-    title: "MixMatch",
-    description: "Meet people through shared taste and pay them instantly over Stellar.",
-    type: "website",
-  },
+  metadataBase: new URL((process.env.WEB_ORIGIN ?? "http://localhost:3000").split(",")[0].trim()),
+  title: { default: "MixMatch: find your people, your sound, your next opportunity", template: "%s · MixMatch" },
+  description: "Build your Soundprint, discover people who share your taste, join your city's Circles, and get booked. Made for Nigeria's music scene.",
+  openGraph: { siteName: "MixMatch", type: "website", title: "MixMatch", description: "Find your people. Find your sound. Find your next opportunity." },
+  twitter: { card: "summary_large_image" },
 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0D0B0A" };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        {/* Design tokens as CSS variables, and the saved theme applied before first paint. */}
-        <style dangerouslySetInnerHTML={{ __html: tokensCss() }} />
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
-      </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
-        <I18nProvider>{children}</I18nProvider>
-        <ThemeProvider>{children}</ThemeProvider>
-      </body>
-    </html>
-  );
+export default function Root({ children }: { children: React.ReactNode }) {
+  return <html lang="en-NG" className={`${display.variable} ${body.variable}`}><body><ToastProvider>{children}</ToastProvider></body></html>;
 }

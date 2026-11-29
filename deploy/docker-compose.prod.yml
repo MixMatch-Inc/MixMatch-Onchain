@@ -1,0 +1,65 @@
+# Production-shaped example. Copy .env.production.example to .env.production and fill it in (never commit real values).
+#   docker compose --env-file .env.production -f deploy/docker-compose.prod.yml up -d --build
+# Only Caddy publishes ports (80/443, automatic HTTPS). Postgres, the API, the worker and the web app are on an internal network.
+# Prefer a managed PostgreSQL with TLS (set DATABASE_URL and DATABASE_SSL=verify-full) and delete the `postgres` service below.
+name: mixmatch
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL}
+  DATABASE_SSL: ${DATABASE_SSL}
+  DATABASE_CA: ${DATABASE_CA:-}
+  AUTH_SECRET: ${AUTH_SECRET}
+  WEB_ORIGIN: ${WEB_ORIGIN}
+  INTERNAL_PROXY_KEY: ${INTERNAL_PROXY_KEY}
+  SMTP_HOST: ${SMTP_HOST}
+  SMTP_PORT: ${SMTP_PORT}
+  SMTP_USER: ${SMTP_USER}
+  SMTP_PASS: ${SMTP_PASS}
+  MAIL_FROM: ${MAIL_FROM}
+  EMAIL_NOTIFICATIONS: ${EMAIL_NOTIFICATIONS:-false}
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: mixmatch, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: mixmatch }
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [internal]            # no `ports:` — not reachable from outside the compose network
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U mixmatch"], interval: 5s, retries: 20 }
+  migrate:                          # one-shot: applies migrations (refuses destructive ones) and loads launch content, then exits
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    environment: *api-env
+    command: ["sh", "-c", "node dist/scripts/migrate.js && node dist/scripts/seed-launch.js"]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [internal]
+    restart: "no"
+  api:
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    restart: unless-stopped
+    environment: *api-env
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    networks: [internal]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/ready"], interval: 15s, timeout: 3s, retries: 3 }
+    stop_grace_period: 20s
+  worker:                           # scheduler: Mix Drops, retryable tasks, email outbox, retention. Run exactly one or more (advisory lock keeps them safe).
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    restart: unless-stopped
+    environment: *api-env
+    command: ["node", "dist/src/worker.js"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    networks: [internal]
+    stop_grace_period: 30s
+  web:
+    build: { context: .., dockerfile: deploy/web.Dockerfile }
+    restart: unless-stopped
+    environment: { API_URL: "http://api:4000", INTERNAL_PROXY_KEY: "${INTERNAL_PROXY_KEY}" }
+    depends_on: { api: { condition: service_healthy } }
+    networks: [internal]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+    depends_on: [web]
+    networks: [internal]
+networks: { internal: {} }
+volumes: { pgdata: {}, caddy_data: {} }

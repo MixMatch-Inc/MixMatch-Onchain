@@ -54,8 +54,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Python build dirs (inherited template). Anchored so they do not hide the web app's source in apps/web/lib.
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -71,6 +72,10 @@ ENV/
 .pytest_cache/
 .coverage
 htmlcov/
-
-# Local tooling output (issue-posting scripts, logs); keep it out of `git status`
-scratchpad/
+.next
+node_modules
+next-env.d.ts
+dist
+test-results
+playwright-report
+*.tsbuildinfo

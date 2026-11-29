@@ -1,4 +1,1 @@
-{
-  "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
-}
+{ "extends": "./tsconfig.json", "compilerOptions": { "noEmit": false, "outDir": "dist", "rootDir": ".", "sourceMap": false }, "include": ["src", "scripts"], "exclude": ["test"] }

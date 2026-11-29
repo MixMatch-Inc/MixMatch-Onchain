@@ -1,0 +1,9 @@
+# Terminates TLS and forwards to the web app. Caddy appends the real client address to X-Forwarded-For,
+# which the web tier trusts (rightmost entry) for per-IP rate limits.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+	reverse_proxy web:3000
+	header {
+		-Server
+	}
+}

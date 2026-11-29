@@ -1,111 +1,75 @@
-name: CI Pipeline
-
+name: CI
 on:
-  push:
-    branches: ["develop", "main"]
-  pull_request:
-    branches: ["develop", "main"]
+  push: { branches: [develop, main] }
+  pull_request: { branches: [develop, main] }
 
-# Least privilege by default; jobs that need more declare it themselves.
-permissions:
-  contents: read
-
-# A newer push to the same ref supersedes the in-flight run.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# Services use the same host ports and credentials as `docker compose` in development, so tests need no CI-specific configuration.
 
 jobs:
-  build-and-lint:
+  verify:
+    name: Lint, types, API tests, builds, audit
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      # Turborepo remote cache. Without the secret the build still works, just without the shared cache.
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: mixmatch, POSTGRES_PASSWORD: mixmatch_dev, POSTGRES_DB: mixmatch_test }
+        ports: ["5439:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mixmatch" --health-interval 3s --health-retries 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d # v3.0.0
-        with:
-          version: 9
-          run_install: false
-
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
-
-      - name: Setup pnpm cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - name: Install dependencies
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Install (lockfile must be up to date)
         run: pnpm install --frozen-lockfile
-
-      - name: Check formatting
-        run: pnpm format:check
-
-      - name: Build (Turborepo)
-        run: pnpm build --summarize
-
-      - name: Turborepo cache summary
-        if: always()
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: API tests (auth, authorization, persistence, notifications, messaging, moderation, jobs) and migration validation
+        run: pnpm --filter @mixmatch/api test
+      - name: Production builds (contracts, API, web)
         run: |
-          {
-            echo "### Turborepo cache"
-            if ls .turbo/runs/*.json >/dev/null 2>&1; then
-              jq -r '[.tasks[] | .cache.status] | group_by(.) | map("- \(.[0]): \(length)") | .[]' .turbo/runs/*.json
-            else
-              echo "No run summary was written."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          pnpm --filter @mixmatch/contracts run build
+          pnpm --filter @mixmatch/api run build
+          pnpm --filter @mixmatch/web run build
+        env: { API_URL: "http://localhost:4000", INTERNAL_PROXY_KEY: "ci-build-only-key-0123456789abcdef" }
+      - name: Production dependency audit
+        run: pnpm audit --prod --audit-level=high
 
-      - name: Lint (Turborepo)
-        run: pnpm lint
-
-      - name: Check types (Turborepo)
-        run: pnpm check-types
-
-      - name: Run Tests
-        run: pnpm test
-
-  # Python backend: the FastAPI workflow is called from here so that one required
-  # check (`all-checks-passed`) covers every part of the repository, whatever paths changed.
-  python:
-    uses: ./.github/workflows/fastapi-ci.yml
-
-  all-checks-passed:
-    name: all-checks-passed
-    # Run even when a needed job failed or was skipped, so the check is always reported.
-    if: always()
-    needs: [build-and-lint, python]
+  e2e:
+    name: Browser journeys (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    needs: verify
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: mixmatch, POSTGRES_PASSWORD: mixmatch_dev, POSTGRES_DB: mixmatch_test }
+        ports: ["5439:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mixmatch" --health-interval 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports: ["1026:1025", "8026:8025"]
     steps:
-      - name: Require every needed job to have succeeded
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS"
-          if echo "$RESULTS" | jq -e 'to_entries | map(.value.result) | all(. == "success")' >/dev/null; then
-            echo "All required jobs passed."
-          else
-            echo "::error::A required job failed, was cancelled or was skipped."
-            exit 1
-          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium
+      - name: Journeys A–F, regression journeys, accessibility and keyboard checks
+        run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-traces, path: test-results/, retention-days: 7 }
+
+  docker:
+    name: Container images build
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/api.Dockerfile -t mixmatch-api:ci .
+      - run: docker build -f deploy/web.Dockerfile -t mixmatch-web:ci .

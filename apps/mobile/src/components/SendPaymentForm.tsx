@@ -13,7 +13,6 @@ import { useT } from '../i18n-context';
 import { useTheme } from '../theme-context';
 import AssetPicker from './AssetPicker';
 import ContactsPicker from './ContactsPicker';
-import GroupedAddress from './GroupedAddress';
 
 type PaymentField =
   | 'destinationPublicKey'
@@ -207,14 +206,6 @@ export default function SendPaymentForm({ onSubmit, onSuccess, onQuote, initialD
         <Text style={styles.fieldError} testID="destination-error">{fieldErrors.destinationPublicKey}</Text>
       )}
 
-      {/* #1676: show the pasted destination grouped with emphasised ends so substitutions are visible. */}
-      {destinationPublicKey.length >= 8 ? (
-        <View style={styles.groupedRow}>
-          <Text style={styles.groupedLabel}>Displayed as</Text>
-          <GroupedAddress value={destinationPublicKey} />
-        </View>
-      ) : null}
-
       <Text style={styles.label}>{t('payments.amountXlm')}</Text>
       <TextInput
         style={styles.input}
@@ -370,8 +361,6 @@ const styles = StyleSheet.create({
   },
   quoteButtonText: { color: '#000', fontSize: 14, fontWeight: '600' },
   quotePreview: { fontSize: 14, color: '#333', marginTop: 8, textAlign: 'center' },
-  groupedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-  groupedLabel: { fontSize: 12, color: '#666' },
   button: {
     backgroundColor: '#000',
     borderRadius: 8,

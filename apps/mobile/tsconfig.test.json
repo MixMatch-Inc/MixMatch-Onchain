@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["jest"]
+  },
+  "include": [
+    "src/**/__tests__/**/*",
+    "jest.setup.js",
+    "jest.config.js",
+    "jest.coverage.config.js"
+  ]
+}

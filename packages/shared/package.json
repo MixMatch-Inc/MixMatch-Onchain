@@ -1,0 +1,54 @@
+{
+  "name": "@mixmatch/shared",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schemas/payments": {
+      "types": "./dist/validation/payments.schema.d.ts",
+      "default": "./dist/validation/payments.schema.js"
+    },
+    "./schemas/auth": {
+      "types": "./dist/validation/auth.schema.d.ts",
+      "default": "./dist/validation/auth.schema.js"
+    },
+    "./types/payments": {
+      "types": "./dist/types/payments.d.ts",
+      "default": "./dist/types/payments.js"
+    },
+    "./types/auth": {
+      "types": "./dist/types/auth.d.ts",
+      "default": "./dist/types/auth.js"
+    },
+    "./i18n": {
+      "types": "./dist/i18n/index.d.ts",
+      "default": "./dist/i18n/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "check-types": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist",
+    "prepare": "pnpm run build"
+  },
+  "dependencies": {
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "^22.15.3",
+    "eslint": "^9.39.1",
+    "typescript": "5.9.2",
+    "vitest": "^2.1.8"
+  }
+}

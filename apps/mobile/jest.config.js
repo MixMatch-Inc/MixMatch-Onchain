@@ -14,14 +14,5 @@ const reactNativePackages = [
 module.exports = {
   preset: 'jest-expo',
   setupFiles: ['./jest.setup.js'],
-  // Fresh spies between tests: fetch/global replacements restore themselves (#1665).
-  clearMocks: true,
-  restoreMocks: true,
-  collectCoverageFrom: [
-    'src/**/*.{ts,tsx}',
-    '!src/**/*.d.ts',
-    '!src/**/__tests__/**',
-    '!src/**/index.{ts,tsx}',
-  ],
   transformIgnorePatterns: [`node_modules/(?!.*(${reactNativePackages.join('|')}))`],
 };

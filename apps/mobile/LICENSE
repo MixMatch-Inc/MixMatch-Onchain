@@ -1,0 +1,9 @@
+Copyright (c) 2026 MixMatch, Inc.
+
+This application is part of the MixMatch-Onchain monorepo and is licensed
+under the repository's licence. See the repository root for the full licence
+text that governs this code.
+
+Third-party dependencies bundled with the app (including the Expo SDK)
+retain their own copyright notices and licences, which are available in the
+dependency manifests published with each release.

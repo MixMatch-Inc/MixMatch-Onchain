@@ -1,11 +1,11 @@
 {
   "name": "mobile",
-  "version": "1.0.0",
   "main": "index.js",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
+    "web": "expo start --web",
     "test": "jest",
     "lint": "eslint .",
     "check-types": "tsc --noEmit"
@@ -17,7 +17,6 @@
     "@react-navigation/bottom-tabs": "^7.0.0",
     "@react-navigation/native": "^7.0.0",
     "expo": "~57.0.9",
-    "expo-build-properties": "~57.0.0",
     "expo-camera": "~17.0.9",
     "expo-notifications": "~57.0.25",
     "expo-status-bar": "~57.0.1",

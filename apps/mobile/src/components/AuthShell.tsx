@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { loginUser, registerUser } from '../services/auth-client';
-import { errorCopy } from '../services/error-copy';
-import { logger } from '../services/logger';
 import { startSocialLogin } from '../services/settings-client';
 
 interface Props {
@@ -36,8 +34,7 @@ export default function AuthShell({ children }: Props) {
     try {
       setAuth(await startSocialLogin(provider));
     } catch (err: unknown) {
-      setError(errorCopy(err)); // #1673: no raw server strings reach users.
-      logger.warn('social sign-in failed', { provider });
+      setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setSubmitting(false);
     }
@@ -50,8 +47,7 @@ export default function AuthShell({ children }: Props) {
       const response = isRegistering ? await registerUser({ email, password }) : await loginUser({ email, password });
       setAuth(response);
     } catch (err: unknown) {
-      setError(errorCopy(err)); // #1673: network, 401, 429 and backend codes get friendly copy.
-      logger.warn('credentials submission failed', { mode: isRegistering ? 'register' : 'login' });
+      setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setSubmitting(false);
     }

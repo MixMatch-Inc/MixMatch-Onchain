@@ -9,8 +9,6 @@ import {
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { lookupHandle } from '../services/wallet-client';
-import { errorCopy } from '../services/error-copy';
-import { logger } from '../services/logger';
 import { useT } from '../i18n-context';
 import { useTheme } from '../theme-context';
 import AssetPicker from './AssetPicker';
@@ -75,8 +73,7 @@ export default function SendPaymentForm({ onSubmit, onSuccess, onQuote, initialD
       setDestinationPublicKey(resolved.publicKey);
       setMemo(`@${resolved.handle}`);
     } catch (err) {
-      setHandleError(errorCopy(err, 'Could not resolve that handle'));
-      logger.warn('handle resolution failed');
+      setHandleError(err instanceof Error ? err.message : 'Could not resolve that handle');
     } finally {
       setResolvingHandle(false);
     }
@@ -141,8 +138,7 @@ export default function SendPaymentForm({ onSubmit, onSuccess, onQuote, initialD
       setQuote(null);
       onSuccess?.(transaction);
     } catch (err) {
-      setError(errorCopy(err, t('common.somethingWrong'))); // #1673
-      logger.warn('payment submission failed');
+      setError(err instanceof Error ? err.message : t('common.somethingWrong'));
     } finally {
       setIsSubmitting(false);
     }
@@ -165,8 +161,7 @@ export default function SendPaymentForm({ onSubmit, onSuccess, onQuote, initialD
       });
       setQuote(result);
     } catch (err) {
-      setQuoteError(errorCopy(err, 'Could not find a payment path')); // #1673
-      logger.warn('path quote failed');
+      setQuoteError(err instanceof Error ? err.message : 'Could not find a payment path');
     } finally {
       setIsQuoting(false);
     }

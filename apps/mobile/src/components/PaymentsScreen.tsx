@@ -2,7 +2,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
 import type { TransactionRecord } from '@mixmatch/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { promptBiometric } from '../services/biometrics';
 import { getSettings } from '../services/settings-client';
@@ -58,8 +58,6 @@ export default function PaymentsScreen() {
       setTransactions(rows);
     } catch {
       setHistoryError(true);
-      // #1680: speak load failures, not just render them.
-      AccessibilityInfo.announceForAccessibility('Could not load your transactions.');
     } finally {
       setIsLoadingHistory(false);
     }
@@ -93,10 +91,6 @@ export default function PaymentsScreen() {
       accessToken,
       (transaction) => {
         setStreamAvailable(true);
-        // #1680: SSE status changes are announced so screen readers hear the transition.
-        AccessibilityInfo.announceForAccessibility(
-          transaction.status === 'SUCCESS' ? 'Payment completed' : `Payment status changed to ${transaction.status}`,
-        );
         setTransactions((prev) => {
           const index = prev.findIndex((existing) => existing.id === transaction.id);
           if (index === -1) {
@@ -107,10 +101,7 @@ export default function PaymentsScreen() {
           return next;
         });
       },
-      () => {
-        setStreamAvailable(false);
-        AccessibilityInfo.announceForAccessibility('Live transaction updates paused.');
-      },
+      () => setStreamAvailable(false),
     );
 
     return () => handle.close();

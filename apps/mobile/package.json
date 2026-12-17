@@ -1,6 +1,5 @@
 {
   "name": "mobile",
-  "version": "1.0.0",
   "main": "index.js",
   "scripts": {
     "start": "expo start",
@@ -9,9 +8,7 @@
     "web": "expo start --web",
     "test": "jest",
     "lint": "eslint .",
-    "check-types": "tsc --noEmit",
-    "bundle:analyze": "expo export --platform ios --output-dir dist-analysis --dev false",
-    "bundle:analyze:android": "expo export --platform android --output-dir dist-analysis --dev false"
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@mixmatch/shared": "workspace:*",

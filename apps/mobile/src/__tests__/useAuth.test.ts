@@ -29,6 +29,8 @@ const wrapper = ({ children }: { children: ReactNode }) => createElement(AuthPro
 
 describe('useAuth', () => {
   beforeEach(async () => {
+    jest.clearAllMocks();
+    getCurrentUserMock.mockRejectedValue(new Error('offline'));
     await AsyncStorage.clear();
   });
 

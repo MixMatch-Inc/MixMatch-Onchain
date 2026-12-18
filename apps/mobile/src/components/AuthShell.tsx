@@ -8,12 +8,15 @@ interface Props {
   children: React.ReactNode;
 }
 
+type AuthField = 'email' | 'password';
+
 export default function AuthShell({ children }: Props) {
   const { user, isLoading, setAuth } = useAuth();
   const [isRegistering, setIsRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({});
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -39,6 +42,7 @@ export default function AuthShell({ children }: Props) {
 
   const handleSocialLogin = async (provider: 'google' | 'apple') => {
     setError('');
+    setFieldErrors({});
     setSubmitting(true);
     try {
       setAuth(await startSocialLogin(provider));
@@ -51,9 +55,28 @@ export default function AuthShell({ children }: Props) {
 
   const handleSubmit = async () => {
     setError('');
+    setFieldErrors({});
+
+    const schema = isRegistering ? registerSchema : loginSchema;
+    const parsed = schema.safeParse({ email, password });
+    if (!parsed.success) {
+      const errors: Partial<Record<AuthField, string>> = {};
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if ((field === 'email' || field === 'password') && !errors[field]) {
+          errors[field] = issue.message;
+        }
+      }
+      setFieldErrors(errors);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const response = isRegistering ? await registerUser({ email, password }) : await loginUser({ email, password });
+      const response = isRegistering
+        ? await registerUser(parsed.data)
+        : await loginUser(parsed.data);
+      setEmail(parsed.data.email);
       setAuth(response);
       setEmail('');
       setPassword('');
@@ -84,6 +107,11 @@ export default function AuthShell({ children }: Props) {
         keyboardType="email-address"
         testID="email-input"
       />
+      {fieldErrors.email ? (
+        <Text style={styles.fieldError} testID="email-error">
+          {fieldErrors.email}
+        </Text>
+      ) : null}
       <TextInput
         style={styles.input}
         placeholder="Password"
@@ -94,6 +122,11 @@ export default function AuthShell({ children }: Props) {
         secureTextEntry
         testID="password-input"
       />
+      {fieldErrors.password ? (
+        <Text style={styles.fieldError} testID="password-error">
+          {fieldErrors.password}
+        </Text>
+      ) : null}
 
       <TouchableOpacity
         style={styles.button}
@@ -174,6 +207,12 @@ const styles = StyleSheet.create({
     color: '#e00',
     textAlign: 'center',
     marginBottom: 12,
+  },
+  fieldError: {
+    color: '#e00',
+    fontSize: 13,
+    marginTop: -8,
+    marginBottom: 10,
   },
   button: {
     backgroundColor: '#000',

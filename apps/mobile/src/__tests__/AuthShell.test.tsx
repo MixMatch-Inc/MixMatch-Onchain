@@ -133,4 +133,41 @@ describe('AuthShell', () => {
     expect(screen.getByTestId('email-input').props.value).toBe('');
     expect(screen.getByTestId('password-input').props.value).toBe('');
   });
+
+  it('rejects invalid input locally with field-level messages', async () => {
+    render(
+      <AuthShell>
+        <Text>Protected content</Text>
+      </AuthShell>,
+    );
+
+    await screen.findByTestId('email-input');
+    fireEvent.press(screen.getByText("Don't have an account? Register"));
+    fireEvent.changeText(screen.getByTestId('email-input'), 'not-an-email');
+    fireEvent.changeText(screen.getByTestId('password-input'), 'short');
+    fireEvent.press(screen.getByTestId('submit-button'));
+
+    expect(await screen.findByTestId('email-error')).toBeTruthy();
+    expect(screen.getByTestId('password-error')).toBeTruthy();
+    expect(registerMock).not.toHaveBeenCalled();
+  });
+
+  it('trims and lowercases the email before calling the auth client', async () => {
+    loginMock.mockResolvedValue(AUTH);
+
+    render(
+      <AuthShell>
+        <Text>Protected content</Text>
+      </AuthShell>,
+    );
+
+    await screen.findByTestId('email-input');
+    fireEvent.changeText(screen.getByTestId('email-input'), '  USER@Example.com  ');
+    fireEvent.changeText(screen.getByTestId('password-input'), 'password123');
+    fireEvent.press(screen.getByTestId('submit-button'));
+
+    await waitFor(() =>
+      expect(loginMock).toHaveBeenCalledWith({ email: 'user@example.com', password: 'password123' }),
+    );
+  });
 });

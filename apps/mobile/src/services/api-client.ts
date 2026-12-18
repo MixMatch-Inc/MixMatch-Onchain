@@ -164,7 +164,16 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     throw new NetworkError(err);
   }
 
-  const data: unknown = await response.json().catch(() => undefined);
+function firstNonEmptyString(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim().length > 0) return value;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = firstNonEmptyString(item);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
 
   if (!response.ok) {
     const err = data as { message?: string | string[]; detail?: unknown; code?: string } | undefined;
@@ -181,8 +190,120 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
       status: response.status,
     });
   }
+  return undefined;
+}
 
-  return data as T;
+export function parseRetryAfter(value: unknown, now: number = Date.now()): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return Math.ceil(value);
+  }
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) return Math.ceil(Number(trimmed));
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isNaN(timestamp)) {
+    return Math.max(0, Math.ceil((timestamp - now) / 1000));
+  }
+  return undefined;
+}
+
+/**
+ * Normalises error payloads from the API into a single shape:
+ *  - domain errors: `{ code, message }`
+ *  - NestJS validation errors: `{ message: string | string[] }`
+ *  - FastAPI HTTPException: `{ detail: string }` / 422 `{ detail: [{ msg }] }`
+ *  - slowapi-style rate limits: `{ error: string }`
+ */
+export function parseErrorBody(data: unknown): ParsedErrorBody {
+  if (!data || typeof data !== 'object') {
+    return { message: FALLBACK_MESSAGE };
+  }
+  const body = data as Record<string, unknown>;
+  const message =
+    firstNonEmptyString(body.message) ??
+    messageFromDetail(body.detail) ??
+    firstNonEmptyString(body.error) ??
+    FALLBACK_MESSAGE;
+  const code = typeof body.code === 'string' ? body.code : undefined;
+  const retryAfter = parseRetryAfter(body.retryAfter ?? body.retry_after);
+  return { message, code, retryAfter };
+}
+
+function readHeader(response: Response, name: string): string | undefined {
+  const headers = response.headers as unknown as { get?: (key: string) => string | null } | undefined;
+  if (!headers || typeof headers.get !== 'function') return undefined;
+  return headers.get(name) ?? undefined;
+}
+
+export interface RequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+function abortError(): Error {
+  const err = new Error('Request was cancelled');
+  err.name = 'AbortError';
+  return err;
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, ...init } = options;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const forwardAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort();
+    } else {
+      callerSignal.addEventListener('abort', forwardAbort);
+    }
+  }
+
+  try {
+    let response: Response;
+    try {
+      response = await fetch(`${API_URL}${path}`, {
+        ...init,
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', ...init.headers },
+      });
+    } catch (err) {
+      if (timedOut) throw new TimeoutError(timeoutMs);
+      if (callerSignal?.aborted) throw abortError();
+      throw new NetworkError(err);
+    }
+
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch (err) {
+      if (timedOut) throw new TimeoutError(timeoutMs);
+      if (callerSignal?.aborted) throw abortError();
+      data = undefined;
+    }
+
+    if (!response.ok) {
+      const parsed = parseErrorBody(data);
+      const retryAfter =
+        parseRetryAfter(readHeader(response, 'retry-after')) ?? parsed.retryAfter;
+      throw new ApiError(parsed.message, {
+        code: parsed.code,
+        status: response.status,
+        retryAfter,
+      });
+    }
+
+    return data as T;
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', forwardAbort);
+  }
 }
 
 export function authHeaders(accessToken: string): HeadersInit {

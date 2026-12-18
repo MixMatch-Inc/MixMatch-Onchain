@@ -1,4 +1,4 @@
-import { ApiError, authHeaders, request } from '../services/api-client';
+import { ApiError, authHeaders, registerUnauthorizedHandler, request } from '../services/api-client';
 
 describe('api-client', () => {
   it('returns parsed JSON on success', async () => {
@@ -41,6 +41,26 @@ describe('api-client', () => {
     }) as unknown as typeof fetch;
 
     await expect(request('/broken')).rejects.toMatchObject({ message: 'Something went wrong' });
+  });
+
+  it('notifies unauthorized handlers on 401 and exposes the HTTP status', async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: () => Promise.resolve({ message: 'Invalid or expired token' }),
+    }) as unknown as typeof fetch;
+
+    const handler = jest.fn();
+    const unregister = registerUnauthorizedHandler(handler);
+    try {
+      await expect(request('/payments/account')).rejects.toMatchObject({ status: 401 });
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
+
+    await expect(request('/payments/account')).rejects.toBeInstanceOf(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('builds a Bearer authorization header', () => {

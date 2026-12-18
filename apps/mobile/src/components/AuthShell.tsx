@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { loginUser, registerUser } from '../services/auth-client';
@@ -15,6 +15,15 @@ export default function AuthShell({ children }: Props) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setEmail('');
+      setPassword('');
+      setIsRegistering(false);
+      setError('');
+    }
+  }, [user]);
 
   if (isLoading) {
     return (
@@ -46,6 +55,10 @@ export default function AuthShell({ children }: Props) {
     try {
       const response = isRegistering ? await registerUser({ email, password }) : await loginUser({ email, password });
       setAuth(response);
+      setEmail('');
+      setPassword('');
+      setIsRegistering(false);
+      setError('');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
@@ -66,6 +79,7 @@ export default function AuthShell({ children }: Props) {
         placeholderTextColor="#999"
         value={email}
         onChangeText={setEmail}
+        editable={!submitting}
         autoCapitalize="none"
         keyboardType="email-address"
         testID="email-input"
@@ -76,6 +90,7 @@ export default function AuthShell({ children }: Props) {
         placeholderTextColor="#999"
         value={password}
         onChangeText={setPassword}
+        editable={!submitting}
         secureTextEntry
         testID="password-input"
       />
@@ -108,7 +123,13 @@ export default function AuthShell({ children }: Props) {
         <Text style={styles.socialButtonText}>Continue with Apple</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => setIsRegistering((prev) => !prev)} disabled={submitting}>
+      <TouchableOpacity
+        onPress={() => {
+          setError('');
+          setIsRegistering((prev) => !prev);
+        }}
+        disabled={submitting}
+      >
         <Text style={styles.switchText}>
           {isRegistering ? 'Already have an account? Sign In' : "Don't have an account? Register"}
         </Text>

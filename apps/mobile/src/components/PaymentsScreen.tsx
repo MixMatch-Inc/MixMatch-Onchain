@@ -122,7 +122,12 @@ export default function PaymentsScreen() {
         <TouchableOpacity onPress={() => setSettingsVisible(true)} testID="settings-button">
           <Text style={styles.logout}>Settings</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={logout} testID="logout-button">
+        <TouchableOpacity
+          onPress={() => {
+            void logout().catch(() => undefined);
+          }}
+          testID="logout-button"
+        >
           <Text style={styles.logout}>Log out</Text>
         </TouchableOpacity>
       </View>

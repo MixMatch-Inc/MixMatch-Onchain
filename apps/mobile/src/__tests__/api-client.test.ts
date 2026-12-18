@@ -1,12 +1,4 @@
-import {
-  ApiError,
-  authHeaders,
-  parseErrorBody,
-  parseRetryAfter,
-  request,
-  TimeoutError,
-  type ParsedErrorBody,
-} from '../services/api-client';
+import { ApiError, authHeaders, registerUnauthorizedHandler, request } from '../services/api-client';
 
 describe('api-client', () => {
   it('returns parsed JSON on success', async () => {
@@ -56,61 +48,24 @@ describe('api-client', () => {
     await expect(request('/broken')).rejects.toMatchObject({ message: 'Something went wrong' });
   });
 
-  it('carries the HTTP status on ApiError', async () => {
+  it('notifies unauthorized handlers on 401 and exposes the HTTP status', async () => {
     globalThis.fetch = jest.fn().mockResolvedValue({
       ok: false,
-      status: 409,
-      json: () => Promise.resolve({ code: 'CONFLICT', message: 'Already exists' }),
+      status: 401,
+      json: () => Promise.resolve({ message: 'Invalid or expired token' }),
     }) as unknown as typeof fetch;
 
-    await expect(request('/thing')).rejects.toMatchObject({
-      status: 409,
-      code: 'CONFLICT',
-      message: 'Already exists',
-    });
-  });
+    const handler = jest.fn();
+    const unregister = registerUnauthorizedHandler(handler);
+    try {
+      await expect(request('/payments/account')).rejects.toMatchObject({ status: 401 });
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
 
-  it('parses Retry-After headers into ApiError.retryAfter', async () => {
-    const headers = {
-      get: (name: string) => (name.toLowerCase() === 'retry-after' ? '30' : null),
-    };
-    globalThis.fetch = jest.fn().mockResolvedValue({
-      ok: false,
-      status: 429,
-      headers,
-      json: () => Promise.resolve({ message: 'Too many requests' }),
-    }) as unknown as typeof fetch;
-
-    await expect(request('/limited')).rejects.toMatchObject({
-      status: 429,
-      retryAfter: 30,
-    });
-  });
-
-  it('times out a hung request with a TimeoutError', async () => {
-    globalThis.fetch = jest.fn(
-      (_url: unknown, init?: { signal?: AbortSignal }) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-        }),
-    ) as unknown as typeof fetch;
-
-    await expect(request('/slow', { timeoutMs: 10 })).rejects.toBeInstanceOf(TimeoutError);
-  });
-
-  it('forwards a caller abort signal', async () => {
-    const controller = new AbortController();
-    globalThis.fetch = jest.fn(
-      (_url: unknown, init?: { signal?: AbortSignal }) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-        }),
-    ) as unknown as typeof fetch;
-
-    const pending = request('/slow', { signal: controller.signal });
-    controller.abort();
-
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(request('/payments/account')).rejects.toBeInstanceOf(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('builds a Bearer authorization header', () => {

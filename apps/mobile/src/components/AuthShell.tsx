@@ -1,5 +1,4 @@
-import { loginSchema, registerSchema } from '@mixmatch/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { loginUser, registerUser } from '../services/auth-client';
@@ -19,6 +18,15 @@ export default function AuthShell({ children }: Props) {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setEmail('');
+      setPassword('');
+      setIsRegistering(false);
+      setError('');
+    }
+  }, [user]);
 
   if (isLoading) {
     return (
@@ -70,6 +78,10 @@ export default function AuthShell({ children }: Props) {
         : await loginUser(parsed.data);
       setEmail(parsed.data.email);
       setAuth(response);
+      setEmail('');
+      setPassword('');
+      setIsRegistering(false);
+      setError('');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
@@ -89,10 +101,8 @@ export default function AuthShell({ children }: Props) {
         placeholder="Email"
         placeholderTextColor="#999"
         value={email}
-        onChangeText={(value) => {
-          setEmail(value);
-          setFieldErrors((prev) => ({ ...prev, email: undefined }));
-        }}
+        onChangeText={setEmail}
+        editable={!submitting}
         autoCapitalize="none"
         keyboardType="email-address"
         testID="email-input"
@@ -107,10 +117,8 @@ export default function AuthShell({ children }: Props) {
         placeholder="Password"
         placeholderTextColor="#999"
         value={password}
-        onChangeText={(value) => {
-          setPassword(value);
-          setFieldErrors((prev) => ({ ...prev, password: undefined }));
-        }}
+        onChangeText={setPassword}
+        editable={!submitting}
         secureTextEntry
         testID="password-input"
       />
@@ -148,7 +156,13 @@ export default function AuthShell({ children }: Props) {
         <Text style={styles.socialButtonText}>Continue with Apple</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => setIsRegistering((prev) => !prev)} disabled={submitting}>
+      <TouchableOpacity
+        onPress={() => {
+          setError('');
+          setIsRegistering((prev) => !prev);
+        }}
+        disabled={submitting}
+      >
         <Text style={styles.switchText}>
           {isRegistering ? 'Already have an account? Sign In' : "Don't have an account? Register"}
         </Text>

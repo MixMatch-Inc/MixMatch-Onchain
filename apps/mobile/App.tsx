@@ -3,10 +3,10 @@ import { useEffect } from 'react';
 import AuthShell from './src/components/AuthShell';
 import OnboardingGate from './src/components/OnboardingScreen';
 import PaymentsScreen from './src/components/PaymentsScreen';
-import { I18nProvider } from './src/i18n-context';
-import { ThemeProvider } from './src/theme-context';
+import { AuthProvider, useAuth } from './src/hooks/useAuth';
+import { listenForNotifications, registerForPushNotifications } from './src/services/notifications';
 
-export default function App() {
+function AppContent() {
   const { accessToken } = useAuth();
 
   useEffect(() => {
@@ -22,5 +22,13 @@ export default function App() {
         <StatusBar style="auto" />
       </OnboardingGate>
     </AuthShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }

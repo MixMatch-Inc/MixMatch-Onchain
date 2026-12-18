@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { Linking, Text } from 'react-native';
 import AuthShell from '../components/AuthShell';
 import SettingsBar from '../components/SettingsBar';
+import { AuthProvider } from '../auth-context';
 import { I18nProvider } from '../i18n-context';
 import { usePaymentLinks } from '../linking';
 import { darkPalette, lightPalette } from '../palette';
@@ -50,9 +51,11 @@ describe('i18n (#1403)', () => {
     await AsyncStorage.setItem('mixmatch.locale', 'es');
     render(
       <I18nProvider>
-        <AuthShell>
-          <Text>app</Text>
-        </AuthShell>
+        <AuthProvider>
+          <AuthShell>
+            <Text>app</Text>
+          </AuthShell>
+        </AuthProvider>
       </I18nProvider>,
     );
     expect(await screen.findByText('Iniciar sesión')).toBeTruthy();
@@ -61,9 +64,11 @@ describe('i18n (#1403)', () => {
   it('the locale toggle switches the language', async () => {
     render(
       <I18nProvider>
-        <AuthShell>
-          <Text>app</Text>
-        </AuthShell>
+        <AuthProvider>
+          <AuthShell>
+            <Text>app</Text>
+          </AuthShell>
+        </AuthProvider>
       </I18nProvider>,
     );
     await screen.findByTestId('submit-button');

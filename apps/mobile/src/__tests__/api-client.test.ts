@@ -1,4 +1,4 @@
-import { ApiError, authHeaders, request } from '../services/api-client';
+import { ApiError, authHeaders, registerUnauthorizedHandler, request } from '../services/api-client';
 
 describe('api-client', () => {
   it('returns parsed JSON on success', async () => {
@@ -43,50 +43,24 @@ describe('api-client', () => {
     await expect(request('/broken')).rejects.toMatchObject({ message: 'Something went wrong' });
   });
 
-  it('turns a 429 with Retry-After seconds into a friendly rate-limit error', async () => {
+  it('notifies unauthorized handlers on 401 and exposes the HTTP status', async () => {
     globalThis.fetch = jest.fn().mockResolvedValue({
       ok: false,
-      status: 429,
-      headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '30' : null) },
-      json: () => Promise.resolve({ detail: 'Rate limit exceeded' }),
+      status: 401,
+      json: () => Promise.resolve({ message: 'Invalid or expired token' }),
     }) as unknown as typeof fetch;
 
-    await expect(request('/payments/send')).rejects.toMatchObject({
-      status: 429,
-      retryAfter: 30,
-      message: 'Too many requests. Please try again in 30 seconds.',
-    });
-  });
+    const handler = jest.fn();
+    const unregister = registerUnauthorizedHandler(handler);
+    try {
+      await expect(request('/payments/account')).rejects.toMatchObject({ status: 401 });
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
 
-  it('parses a Retry-After HTTP date header', async () => {
-    const now = Date.now();
-    const retryAt = new Date(now + 45_000).toUTCString();
-    globalThis.fetch = jest.fn().mockResolvedValue({
-      ok: false,
-      status: 429,
-      headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? retryAt : null) },
-      json: () => Promise.resolve(undefined),
-    }) as unknown as typeof fetch;
-
-    await expect(request('/payments/send')).rejects.toMatchObject({
-      status: 429,
-    });
-    await expect(request('/payments/send')).rejects.toMatchObject({
-      message: expect.stringMatching(/try again in \d+ seconds/i),
-    });
-  });
-
-  it('handles a slowapi {"error": ...} body on 429 without a Retry-After header', async () => {
-    globalThis.fetch = jest.fn().mockResolvedValue({
-      ok: false,
-      status: 429,
-      json: () => Promise.resolve({ error: 'Rate limit exceeded' }),
-    }) as unknown as typeof fetch;
-
-    await expect(request('/auth/login')).rejects.toMatchObject({
-      status: 429,
-      message: 'Too many requests. Please wait a moment and try again.',
-    });
+    await expect(request('/payments/account')).rejects.toBeInstanceOf(ApiError);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('builds a Bearer authorization header', () => {

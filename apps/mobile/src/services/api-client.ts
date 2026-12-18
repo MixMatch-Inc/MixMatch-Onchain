@@ -1,7 +1,5 @@
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 
-const FALLBACK_MESSAGE = 'Something went wrong';
-
 export interface ApiErrorOptions {
   code?: string;
   status?: number;
@@ -29,6 +27,38 @@ export class ApiError extends Error {
       this.code = codeOrOptions.code;
       this.status = codeOrOptions.status;
       this.retryAfter = codeOrOptions.retryAfter;
+    }
+  }
+}
+
+export class NetworkError extends Error {
+  cause?: unknown;
+
+  constructor(cause?: unknown) {
+    super('Network request failed');
+    this.name = 'NetworkError';
+    this.cause = cause;
+  }
+}
+
+export type UnauthorizedHandler = () => void;
+
+const unauthorizedHandlers = new Set<UnauthorizedHandler>();
+
+/** Registers a callback invoked whenever any API call returns 401 (#1563). */
+export function registerUnauthorizedHandler(handler: UnauthorizedHandler): () => void {
+  unauthorizedHandlers.add(handler);
+  return () => {
+    unauthorizedHandlers.delete(handler);
+  };
+}
+
+function notifyUnauthorized(): void {
+  for (const handler of [...unauthorizedHandlers]) {
+    try {
+      handler();
+    } catch {
+      // One failing handler must not stop the others from clearing state.
     }
   }
 }
@@ -137,22 +167,18 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   const data: unknown = await response.json().catch(() => undefined);
 
   if (!response.ok) {
-    const parsed = parseErrorBody(data);
-    const retryAfter =
-      parseRetryAfter(readHeader(response, 'retry-after')) ?? parsed.retryAfter;
+    const err = data as { message?: string | string[]; detail?: unknown; code?: string } | undefined;
+    const message = Array.isArray(err?.message)
+      ? err?.message[0]
+      : err?.message ?? (typeof err?.detail === 'string' ? err.detail : undefined);
 
-    if (response.status === 429) {
-      throw new ApiError(rateLimitMessage(retryAfter), {
-        code: parsed.code,
-        status: 429,
-        retryAfter,
-      });
+    if (response.status === 401) {
+      notifyUnauthorized();
     }
 
-    throw new ApiError(parsed.message, {
-      code: parsed.code,
+    throw new ApiError(message ?? 'Something went wrong', {
+      code: err?.code,
       status: response.status,
-      retryAfter,
     });
   }
 

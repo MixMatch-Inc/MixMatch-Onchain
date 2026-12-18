@@ -2,29 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import AuthShell from '../components/AuthShell';
-import { ApiError, request } from '../services/api-client';
-import { getCurrentUser, loginUser, registerUser } from '../services/auth-client';
-
-jest.mock('../services/auth-client', () => ({
-  getCurrentUser: jest.fn(),
-  loginUser: jest.fn(),
-  registerUser: jest.fn(),
-}));
-
-const getCurrentUserMock = getCurrentUser as jest.MockedFunction<typeof getCurrentUser>;
-const loginMock = loginUser as jest.MockedFunction<typeof loginUser>;
-const registerMock = registerUser as jest.MockedFunction<typeof registerUser>;
-
-const AUTH = {
-  user: {
-    id: '1',
-    email: 'user@example.com',
-    role: 'USER' as const,
-    createdAt: '2025-01-01T00:00:00.000Z',
-    updatedAt: '2025-01-01T00:00:00.000Z',
-  },
-  accessToken: 'token',
-};
+import { AUTH_STORAGE_VERSION, AuthProvider } from '../hooks/useAuth';
 
 describe('AuthShell', () => {
   beforeEach(async () => {
@@ -37,9 +15,11 @@ describe('AuthShell', () => {
 
   it('renders the sign-in form when no session is stored', async () => {
     render(
-      <AuthShell>
-        <Text>Protected content</Text>
-      </AuthShell>,
+      <AuthProvider>
+        <AuthShell>
+          <Text>Protected content</Text>
+        </AuthShell>
+      </AuthProvider>,
     );
 
     await waitFor(() => expect(screen.getByTestId('email-input')).toBeTruthy());
@@ -50,15 +30,24 @@ describe('AuthShell', () => {
     await AsyncStorage.setItem(
       'mixmatch.auth',
       JSON.stringify({
-        user: { id: '1', email: 'alice@test.com', createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z' },
+        version: AUTH_STORAGE_VERSION,
+        user: {
+          id: '1',
+          email: 'alice@test.com',
+          role: 'USER',
+          createdAt: '2025-01-01T00:00:00.000Z',
+          updatedAt: '2025-01-01T00:00:00.000Z',
+        },
         accessToken: 'token',
       }),
     );
 
     render(
-      <AuthShell>
-        <Text>Protected content</Text>
-      </AuthShell>,
+      <AuthProvider>
+        <AuthShell>
+          <Text>Protected content</Text>
+        </AuthShell>
+      </AuthProvider>,
     );
 
     await waitFor(() => expect(screen.getByText('Protected content')).toBeTruthy());

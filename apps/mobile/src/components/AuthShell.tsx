@@ -1,3 +1,4 @@
+import { loginSchema, registerSchema } from '@mixmatch/shared';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
@@ -8,12 +9,15 @@ interface Props {
   children: React.ReactNode;
 }
 
+type AuthField = 'email' | 'password';
+
 export default function AuthShell({ children }: Props) {
   const { user, isLoading, setAuth } = useAuth();
   const [isRegistering, setIsRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({});
   const [submitting, setSubmitting] = useState(false);
 
   if (isLoading) {
@@ -30,6 +34,7 @@ export default function AuthShell({ children }: Props) {
 
   const handleSocialLogin = async (provider: 'google' | 'apple') => {
     setError('');
+    setFieldErrors({});
     setSubmitting(true);
     try {
       setAuth(await startSocialLogin(provider));
@@ -42,9 +47,28 @@ export default function AuthShell({ children }: Props) {
 
   const handleSubmit = async () => {
     setError('');
+    setFieldErrors({});
+
+    const schema = isRegistering ? registerSchema : loginSchema;
+    const parsed = schema.safeParse({ email, password });
+    if (!parsed.success) {
+      const errors: Partial<Record<AuthField, string>> = {};
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if ((field === 'email' || field === 'password') && !errors[field]) {
+          errors[field] = issue.message;
+        }
+      }
+      setFieldErrors(errors);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const response = isRegistering ? await registerUser({ email, password }) : await loginUser({ email, password });
+      const response = isRegistering
+        ? await registerUser(parsed.data)
+        : await loginUser(parsed.data);
+      setEmail(parsed.data.email);
       setAuth(response);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
@@ -65,20 +89,36 @@ export default function AuthShell({ children }: Props) {
         placeholder="Email"
         placeholderTextColor="#999"
         value={email}
-        onChangeText={setEmail}
+        onChangeText={(value) => {
+          setEmail(value);
+          setFieldErrors((prev) => ({ ...prev, email: undefined }));
+        }}
         autoCapitalize="none"
         keyboardType="email-address"
         testID="email-input"
       />
+      {fieldErrors.email ? (
+        <Text style={styles.fieldError} testID="email-error">
+          {fieldErrors.email}
+        </Text>
+      ) : null}
       <TextInput
         style={styles.input}
         placeholder="Password"
         placeholderTextColor="#999"
         value={password}
-        onChangeText={setPassword}
+        onChangeText={(value) => {
+          setPassword(value);
+          setFieldErrors((prev) => ({ ...prev, password: undefined }));
+        }}
         secureTextEntry
         testID="password-input"
       />
+      {fieldErrors.password ? (
+        <Text style={styles.fieldError} testID="password-error">
+          {fieldErrors.password}
+        </Text>
+      ) : null}
 
       <TouchableOpacity
         style={styles.button}
@@ -153,6 +193,12 @@ const styles = StyleSheet.create({
     color: '#e00',
     textAlign: 'center',
     marginBottom: 12,
+  },
+  fieldError: {
+    color: '#e00',
+    fontSize: 13,
+    marginTop: -8,
+    marginBottom: 10,
   },
   button: {
     backgroundColor: '#000',
